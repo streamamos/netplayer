@@ -174,7 +174,7 @@ const SubtitleContent = ({ scrollToSubtitle }: { scrollToSubtitle: () => void })
 
 const QualityContent = () => {
   const { state, setState } = useVideoState();
-  const { i18n, sources } = useVideoProps();
+  const { i18n, useAutoSource } = useVideoProps();
   
   const handleQualityChange = (value: string) => {
     setState(() => ({ currentQuality: value }));
@@ -182,13 +182,13 @@ const QualityContent = () => {
 
   const activeQuality = state.currentQuality || state.qualities[0];
   const showActualQuality =
-    sources.length > 1 &&
-    state.qualities.length > 1 &&
-    state.qualities.includes('auto');
+    state.qualities.length > 1 && state.qualities.includes('auto');
 
   return (
     <div className={styles.directMenuContent}>
-      <p className={styles.infoText}>{i18n.settings.qualityInfo}</p>
+      {!useAutoSource && (
+        <p className={styles.infoText}>{i18n.settings.qualityInfo}</p>
+      )}
       {state.qualities.map((quality, index) => (
         <div
           key={quality + index}

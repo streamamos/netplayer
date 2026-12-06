@@ -65,10 +65,14 @@ export const VideoStateContextProvider: React.FC<VideoContextProviderProps> = ({
   const props = useVideoProps();
   const defaultQualities = useMemo(
     () =>
-      props.sources
-        .filter((source) => source.label)
-        .map((source) => source.label!),
-    [props.sources]
+      // With useAutoSource the qualities come from the HLS manifest, so the
+      // per-source labels must not be seeded here.
+      props.useAutoSource
+        ? []
+        : props.sources
+            .filter((source) => source.label)
+            .map((source) => source.label!),
+    [props.sources, props.useAutoSource]
   );
   const defaultState = useMemo(
     () => ({
@@ -94,23 +98,28 @@ export const VideoStateContextProvider: React.FC<VideoContextProviderProps> = ({
       .filter((a) => a?.lang)
       .map((s) => s.lang);
     const langQualities = newState.qualities;
+    // When useAutoSource is set, the qualities come from the HLS manifest and
+    // ABR owns level selection. A resolution persisted by a previous session or
+    // another source mode must NOT pin the level, so always start from "auto".
+    const restoredQuality = props.useAutoSource
+      ? newState.currentQuality
+      : isInArray(settings?.currentQuality, langQualities)
+      ? (settings.currentQuality as string) || null
+      : langQualities.length === 0
+      ? // Qualities not yet known (e.g. HLS/DASH manifest hasn't loaded, or
+        // source has no label). Only accept numeric resolutions from storage;
+        // discard "auto" / non-numeric markers since they only make sense in
+        // multi-source setups where qualities would already be populated.
+        /^\d+$/.test(settings?.currentQuality ?? '')
+        ? (settings.currentQuality as string)
+        : newState.currentQuality
+      : newState.currentQuality;
     const filteredSettings = {
       currentAudio:
         isInArray(settings?.currentAudio, langAudios) || langAudios.length === 0
           ? (settings.currentAudio as string) || null
           : newState.currentAudio,
-      currentQuality:
-        isInArray(settings?.currentQuality, langQualities)
-          ? (settings.currentQuality as string) || null
-          : langQualities.length === 0
-          ? // Qualities not yet known (e.g. HLS/DASH manifest hasn't loaded, or
-            // source has no label). Only accept numeric resolutions from storage;
-            // discard "auto" / non-numeric markers since they only make sense in
-            // multi-source setups where qualities would already be populated.
-            /^\d+$/.test(settings?.currentQuality ?? '')
-            ? (settings.currentQuality as string)
-            : newState.currentQuality
-          : newState.currentQuality,
+      currentQuality: restoredQuality,
     };
 
     let currentSubtitle: string | null;
@@ -149,6 +158,18 @@ export const VideoStateContextProvider: React.FC<VideoContextProviderProps> = ({
     setState((prev) => ({
       ...prev,
       ...newState,
+      // Qualities/currentQuality are discovered at runtime (HLS manifest levels or
+      // source labels), so the empty defaults must not overwrite them when an
+      // unrelated prop changes (e.g. subtitles). Reset them only when the sources
+      // themselves change so the Player can repopulate them.
+      qualities:
+        sourcesChanged || newState.qualities.length > 0
+          ? newState.qualities
+          : prev.qualities,
+      currentQuality:
+        sourcesChanged || newState.currentQuality
+          ? newState.currentQuality
+          : prev.currentQuality,
       // If sources have changed (new episode), reset audios.
       // Otherwise, preserve the current detected audios to avoid disappearing UI on re-renders.
       audios: sourcesChanged ? newState.audios : (prev.audios.length > 0 ? prev.audios : newState.audios),

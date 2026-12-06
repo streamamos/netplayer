@@ -53,6 +53,13 @@ export interface PlayerProps extends React.HTMLAttributes<HTMLVideoElement> {
   onInit?: (videoEl: HTMLVideoElement) => void;
   autoPlay?: boolean;
   preferQuality?: (qualities: string[]) => string;
+  /**
+   * When true, only the source labeled "auto" (falling back to the first source)
+   * is used, and its qualities are detected from the HLS master playlist instead
+   * of from the individual source labels.
+   * When false (default), every source is treated as a separate selectable quality.
+   */
+  useAutoSource?: boolean;
 }
 
 const shouldPlayHls = (source: Source) =>
@@ -78,6 +85,7 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
       onInit = noop,
       autoPlay = false,
       preferQuality,
+      useAutoSource = false,
       ...props
     },
     ref
@@ -87,6 +95,16 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
     const dashjs = React.useRef<DashJS.MediaPlayerClass | null>(null);
     const dashReady = React.useRef<boolean>(false);
     const { state, setState } = useVideoState();
+    // When useAutoSource is enabled, only the "auto" source is played and its
+    // qualities are read from the HLS manifest (handled below).
+    const autoSource = React.useMemo(
+      () =>
+        useAutoSource
+          ? sources.find((source) => source.label?.toLowerCase() === 'auto') ||
+            sources[0]
+          : null,
+      [useAutoSource, sources]
+    );
     const playerRef = React.useCallback(
       (node) => {
         innerRef.current = node;
@@ -126,6 +144,19 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
           if (!videoEl.isConnected) return;
           if (HlsSDK.isSupported()) {
             const _hls: Hls = new HlsSDK({
+              // hls.js starts ABR from a conservative 500 kbps estimate and, by
+              // default, downloads the lowest rendition first as a bandwidth
+              // probe (testBandwidth). That makes "auto" start on a low level and
+              // linger there. Providing a realistic estimate and turning the
+              // probe off lets ABR pick a high level immediately and adapt down
+              // only if the connection is actually slow.
+              ...(useAutoSource
+                ? {
+                    testBandwidth: false,
+                    abrEwmaDefaultEstimate: 15000000,
+                    startLevel: -1,
+                  }
+                : {}),
               xhrSetup: (xhr, url) => {
                 const requestUrl = changeSourceUrl?.(url, source) || url;
                 xhr.open('GET', requestUrl, true);
@@ -152,7 +183,7 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
                       )
                     );
                 }
-                if (sources.length > 1) {
+                if (!useAutoSource && sources.length > 1) {
                   if (_hls.levels?.length) {
                     const currentLevelIdx = _hls.currentLevel;
                     if (currentLevelIdx >= 0 && _hls.levels[currentLevelIdx]?.height) {
@@ -163,7 +194,7 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
                   }
                   return;
                 }
-                if (source.label) {
+                if (!useAutoSource && source.label) {
                   setState((prev) => ({
                     qualities: [source.label!],
                     currentQuality: prev?.currentQuality || source.label!,
@@ -172,10 +203,35 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
                   return;
                 }
                 if (!_hls.levels?.length) return;
-                const levels: string[] = _hls.levels
-                  .sort((a, b) => b.height - a.height)
+                // hls.js keeps `levels` ordered from lowest to highest and its
+                // ABR relies on that ordering (maxAutoLevel is the last index).
+                // Sorting in place reverses the array hls.js uses internally,
+                // which makes ABR pick the lowest rendition as its ceiling and
+                // never climb. Build the descending list for the UI from a copy.
+                const levels: string[] = [..._hls.levels]
                   .filter((level) => level.height)
+                  .sort((a, b) => b.height - a.height)
                   .map((level) => `${level.height}`);
+                if (useAutoSource) {
+                  // Expose "auto" (ABR follows the connection) plus the concrete
+                  // renditions below it, like a regular player.
+                  const qualities = ['auto', ...levels];
+                  setState((prev) => {
+                    const preferred = preferQuality?.(qualities);
+                    const currentQuality =
+                      (prev.currentQuality &&
+                        qualities.includes(prev.currentQuality) &&
+                        prev.currentQuality) ||
+                      (preferred && qualities.includes(preferred) && preferred) ||
+                      'auto';
+                    return {
+                      qualities,
+                      currentQuality,
+                      actualPlayingQuality: 'auto',
+                    };
+                  });
+                  return;
+                }
                 const level = preferQuality?.(levels) || levels[0];
                 const currentLevelIdx = _hls.currentLevel;
                 const actualQuality =
@@ -434,12 +490,13 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
     React.useEffect(() => {
       const cancelled = { current: false };
       const source =
+        autoSource ||
         sources.find((source) => source.label === state?.currentQuality) ||
         sources[0];
       initPlayer(source);
       // If the sources have multiple m3u8 urls, then we have to handle quality ourself (because hls.js only handle quality with playlist url).
       // Same with the sources that have multiple mp4 urls.
-      if (!shouldPlayHls(source) || sources.length > 1) {
+      if (!useAutoSource && (!shouldPlayHls(source) || sources.length > 1)) {
         initQuality();
       }
       return () => {
@@ -470,12 +527,22 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
       if (!state?.qualities.length) return;
       const currentQuality = state?.currentQuality;
       const source =
-        sources.find((source) => source.label === currentQuality) || sources[0];
+        autoSource ||
+        sources.find((source) => source.label === currentQuality) ||
+        sources[0];
       // If the sources contain only one m3u8 url, then it maybe is a playlist.
-      if (shouldPlayHls(source) && sources.length === 1) {
+      if (shouldPlayHls(source) && (sources.length === 1 || useAutoSource)) {
         // Check if the playlist gave us qualities.
         if (!hls?.current?.levels?.length) return;
         if (!currentQuality) return;
+        // "auto" hands level selection back to hls.js (ABR) so it follows the
+        // user's connection again instead of staying pinned to a forced level.
+        if (useAutoSource && currentQuality === 'auto') {
+          if (!hls.current.autoLevelEnabled) {
+            hls.current.currentLevel = -1;
+          }
+          return;
+        }
         // Handle changing quality.
         const index = hls.current.levels.findIndex(
           (level) =>
