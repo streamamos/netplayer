@@ -349,6 +349,16 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
               const bitrates = player.getBitrateInfoListFor('video');
               if (!bitrates?.length) return;
               dashReady.current = true;
+              if (useAutoSource) {
+                // DASH in auto-source mode only ever exposes a single "auto"
+                // entry; dash.js ABR follows the connection underneath.
+                setState(() => ({
+                  qualities: ['auto'],
+                  currentQuality: 'auto',
+                  actualPlayingQuality: 'auto',
+                }));
+                return;
+              }
               if (sources.length > 1) {
                 const currentIdx = player.getQualityFor('video');
                 if (currentIdx >= 0 && bitrates[currentIdx]?.height) {
@@ -436,7 +446,11 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
             dashConfig ?? {},
             {
               streaming: {
-                abr: { autoSwitchBitrate: { video: useSourceLabel } },
+                // Keep ABR enabled for "auto" (a single labelled source or
+                // useAutoSource); otherwise quality is pinned manually.
+                abr: {
+                  autoSwitchBitrate: { video: useSourceLabel || useAutoSource },
+                },
               },
             }
           );
@@ -558,7 +572,7 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
         }
         return;
       }
-      if (shouldPlayDash(source) && sources.length === 1) {
+      if (shouldPlayDash(source) && (sources.length === 1 || useAutoSource)) {
         if (!dashjs.current) return;
         if (!dashReady.current) return;
         let bitrates: DashJS.BitrateInfo[] = [];
@@ -571,6 +585,18 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
         // Check if the playlist gave us qualities.
         if (!bitrates?.length) return;
         if (!currentQuality) return;
+        // "auto" hands quality selection back to dash.js (ABR) so it follows
+        // the user's connection instead of staying pinned to a level.
+        if (useAutoSource && currentQuality === 'auto') {
+          try {
+            dashjs.current.updateSettings({
+              streaming: { abr: { autoSwitchBitrate: { video: true } } },
+            });
+          } catch (err) {
+            console.warn('Dash enable ABR failed:', err);
+          }
+          return;
+        }
         const choseBitrate = bitrates.find(
           (bitrate) =>
             bitrate.height === parseNumberFromString(state.currentQuality!)

@@ -375,7 +375,7 @@ const App: React.FC = () => {
             // remount the player whenever the source preset changes
             key={mode}
             sources={preset.sources}
-            useAutoSource={mode === 'hls-auto'}
+            useAutoSource={mode === 'hls-auto' || mode === 'dash'}
             subtitles={subtitles}
             skipsegments={SKIP_SEGMENTS}
             className="object-contain w-full h-full"
