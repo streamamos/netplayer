@@ -112,7 +112,7 @@ import Hls from "hls.js";
 
 import { usePostHog } from "@posthog/react";
 
-import NetPlayer, { Overlay } from "netplayer3";
+import NetPlayer, { Overlay } from "netplayer2";
 
 import {
   Accordion,
@@ -130,14 +130,6 @@ import stylesSlider from "../../Components/Slider/styles.module.scss";
 import { API_ENDPOINTS } from "../../API/endpoints";
 
 import Comments from "../../Components/Comments";
-
-// ── Watch Together ──────────────────────────────────────────────────
-import { useWatchRoom } from "./src/hooks/useWatchRoom";
-import {
-  WatchRoomPanelContent,
-  WatchRoomPanel,
-  WatchRoomToast,
-} from "./src/components/WatchRoomPanel/WatchRoomPanel";
 
 import Tooltip, { tooltipClasses } from "@mui/material/Tooltip";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
@@ -255,163 +247,6 @@ function useQuery() {
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
-// ── Watch Together: random nickname generator (no React, pure fn) ──
-function pickRandomNickname() {
-  const adjectives = [
-    "Swift",
-    "Brave",
-    "Lucky",
-    "Calm",
-    "Bright",
-    "Quiet",
-    "Eager",
-    "Bold",
-    "Mellow",
-    "Clever",
-    "Kind",
-    "Gentle",
-    "Cheerful",
-    "Silly",
-    "Witty",
-    "Wise",
-    "Curious",
-    "Playful",
-    "Sunny",
-    "Cozy",
-    "Mighty",
-    "Tiny",
-    "Cosmic",
-    "Stellar",
-    "Lunar",
-    "Solar",
-    "Glittery",
-    "Shiny",
-    "Misty",
-    "Foggy",
-    "Snowy",
-    "Rainy",
-    "Windy",
-    "Stormy",
-    "Breezy",
-    "Toasty",
-    "Chilly",
-    "Crisp",
-    "Soft",
-    "Humble",
-    "Noble",
-    "Royal",
-    "Epic",
-    "Wild",
-    "Savage",
-    "Fierce",
-    "Chill",
-    "Lazy",
-    "Drowsy",
-    "Shy",
-    "Daring",
-    "Funky",
-    "Groovy",
-    "Jazzy",
-    "Spicy",
-    "Zesty",
-    "Sweet",
-    "Tangy",
-    "Buttery",
-    "Dreamy",
-    "Sleepy",
-    "Happy",
-    "Jolly",
-    "Merry",
-    "Radiant",
-    "Shimmering",
-    "Twilight",
-    "Crystal",
-    "Diamond",
-    "Ruby",
-    "Emerald",
-    "Sapphire",
-    "Golden",
-    "Silver",
-    "Velvet",
-    "Silky",
-    "Fluffy",
-    "Fuzzy",
-    "Sleek",
-    "Bouncy",
-    "Peppy",
-    "Zippy",
-    "Snappy",
-    "Speedy",
-    "Bashful",
-    "Bubbly",
-    "Cheery",
-  ];
-  const animals = [
-    "Panda",
-    "Otter",
-    "Fox",
-    "Wolf",
-    "Bear",
-    "Hawk",
-    "Owl",
-    "Cat",
-    "Dog",
-    "Tiger",
-    "Lion",
-    "Lynx",
-    "Eagle",
-    "Falcon",
-    "Raven",
-    "Swan",
-    "Dolphin",
-    "Whale",
-    "Seal",
-    "Penguin",
-    "Koala",
-    "Lemur",
-    "Ferret",
-    "Badger",
-    "Raccoon",
-    "Squirrel",
-    "Chipmunk",
-    "Beaver",
-    "Hedgehog",
-    "Mouse",
-    "Rabbit",
-    "Hare",
-    "Deer",
-    "Goat",
-    "Sheep",
-    "Llama",
-    "Alpaca",
-    "Camel",
-    "Giraffe",
-    "Zebra",
-    "Rhino",
-    "Hippo",
-    "Turtle",
-    "Lizard",
-    "Gecko",
-    "Snake",
-    "Frog",
-    "Toad",
-    "Crab",
-    "Squid",
-    "Octopus",
-    "Starfish",
-    "Seahorse",
-    "Salmon",
-    "Butterfly",
-    "Bee",
-    "Mantis",
-  ];
-  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
-  const ani = animals[Math.floor(Math.random() * animals.length)];
-  const n = Math.floor(Math.random() * 100)
-    .toString()
-    .padStart(2, "0");
-  return `${adj}-${ani}-${n}`;
-}
 
 function extractIdFromCleanId(cleanId) {
   if (!cleanId) return null;
@@ -742,435 +577,20 @@ export default function MovieDetails() {
 
     return windowWidth;
   };
+
+  // const [resizeNoticeVisible, setResizeNoticeVisible] = useState(false);
+  // const lastResizeWidthRef = useRef(window.innerWidth);
+  const windowWidth = useWindowWidth();
+  const isPreExpanded = windowWidth >= 10025; // alterar para 1025 para voltar as temporadas expandidas
+
+
   const formatForCleanId = (str) => {
     return str
       .toLowerCase()
       .replace(/\s+/g, "-")
       .replace(/[^\w-]+/g, "");
   };
-  // const [resizeNoticeVisible, setResizeNoticeVisible] = useState(false);
-  // const lastResizeWidthRef = useRef(window.innerWidth);
-  const windowWidth = useWindowWidth();
-  const isPreExpanded = windowWidth >= 10025; // alterar para 1025 para voltar as temporadas expandidas
-  // ── Watch Together: open the sync room ───────────────────────────
-  // Nickname: firebase displayName if logged in, else "Adjective-Animal-42" cached in localStorage
-  const [nickname, setNickname] = useState(() => {
-    if (user?.displayName) return user.displayName;
-    try {
-      const cached = localStorage.getItem("watchRoom.nickname.v1");
-      if (cached) return cached;
-    } catch (e) {}
-    const fresh = pickRandomNickname();
-    try {
-      localStorage.setItem("watchRoom.nickname.v1", fresh);
-    } catch (e) {}
-    return fresh;
-  });
-
-  useEffect(() => {
-    if (user?.displayName && nickname !== user.displayName) {
-      setNickname(user.displayName);
-    }
-  }, [user?.displayName, nickname]);
-
-  const watchRoom = useWatchRoom({
-    enabled: !isIframe, // embeds block WS
-    nickname,
-  });
-  const pendingResumeTimeRef = useRef(null);
-  // True when this user is a *guest* in a room — used to lock navigation
-  // controls (episode tab, skip buttons, next/prev) so only the host picks
-  // what plays. Re-enabled the moment the guest leaves the room.
-  // We use `status` instead of `isHost` because `status` is set in the
-  // same setState as the rest of the room state, so it's always in sync.
-  const isRoomLocked = watchRoom.status === "joined";
-
-  // Host: periodically broadcast current state while playing
-  useEffect(() => {
-    if (!watchRoom.inRoom || !watchRoom.isHost) return;
-    const player = videoRef.current || playerRef.current;
-    if (!player) return;
-
-    const interval = setInterval(() => {
-      if (player.paused) return;
-      try {
-        watchRoom.broadcastState({
-          isPlaying: true,
-          currentTime: player.currentTime,
-        });
-      } catch (e) {}
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [watchRoom.inRoom, watchRoom.isHost, watchRoom.broadcastState]);
-
-  // Host: detect play/pause/seek transitions and broadcast immediately
-  useEffect(() => {
-    if (!watchRoom.inRoom || !watchRoom.isHost) return;
-    const player = videoRef.current || playerRef.current;
-    if (!player) return;
-
-    let wasPaused = player.paused;
-    const onPlay = () => {
-      if (wasPaused) {
-        wasPaused = false;
-        try {
-          watchRoom.broadcastState({
-            isPlaying: true,
-            currentTime: player.currentTime,
-          });
-        } catch (e) {}
-      }
-    };
-    const onPause = () => {
-      if (!wasPaused) {
-        wasPaused = true;
-        try {
-          watchRoom.broadcastState({
-            isPlaying: false,
-            currentTime: player.currentTime,
-          });
-        } catch (e) {}
-      }
-    };
-    const onSeeking = () => {
-      try {
-        watchRoom.broadcastState({
-          isPlaying: !player.paused,
-          currentTime: player.currentTime,
-        });
-      } catch (e) {}
-    };
-
-    try {
-      player.addEventListener("play", onPlay);
-      player.addEventListener("pause", onPause);
-      player.addEventListener("seeking", onSeeking);
-    } catch (e) {}
-
-    return () => {
-      try {
-        player.removeEventListener("play", onPlay);
-        player.removeEventListener("pause", onPause);
-        player.removeEventListener("seeking", onSeeking);
-      } catch (e) {}
-    };
-  }, [watchRoom.inRoom, watchRoom.isHost, watchRoom.broadcastState]);
-
-  // Apply remote state updates to the local player (host included; host is already in sync, so the callback is a no-op for the host in practice)
-  useEffect(() => {
-    const off = watchRoom.onRemoteUpdate((remote) => {
-      const player = videoRef.current || playerRef.current;
-      if (!player) return;
-
-      const now = Date.now();
-      const serverTime = remote.serverTime || now;
-      const driftSinceUpdate = (now - serverTime) / 1000;
-      const expectedTime =
-        remote.currentTime + (remote.isPlaying ? driftSinceUpdate : 0);
-      const localTime = player.currentTime || 0;
-      const diff = Math.abs(localTime - expectedTime);
-
-      // Small drift — just sync play/pause
-      if (diff < watchRoom.DRIFT_THRESHOLD_SEC) {
-        if (remote.isPlaying === false && !player.paused) {
-          try {
-            player.pause();
-          } catch (e) {}
-        } else if (remote.isPlaying === true && player.paused) {
-          player.play().catch(() => {});
-        }
-        return;
-      }
-
-      // Large drift — snap and sync play/pause
-      try {
-        player.currentTime = expectedTime;
-      } catch (e) {}
-      if (remote.isPlaying === false && !player.paused) {
-        try {
-          player.pause();
-        } catch (e) {}
-      } else if (remote.isPlaying === true && player.paused) {
-        player.play().catch(() => {});
-      }
-    });
-
-    return off;
-  }, [watchRoom.onRemoteUpdate, watchRoom.DRIFT_THRESHOLD_SEC]);
-
-  // Sync to the host's content. Fires in two cases:
-  //   1) onJoinMismatch — a guest just joined a room whose content differs
-  //      from what's currently loaded (the "user 2 opens a different episode
-  //      first, then enters the room code" scenario).
-  //   2) Subsequent roomContent updates — the host changed movie/episode
-  //      AFTER the guest had already joined. We react to those too so the
-  //      guest's window follows the host in real time.
-  useEffect(() => {
-    const off = watchRoom.onJoinMismatch((payload) => {
-      if (typeof window !== "undefined") {
-        // eslint-disable-next-line no-console
-        console.log(
-          `[WatchTogether][onJoinMismatch] fired: status=${watchRoom.status} isHost=${watchRoom.isHost} payload=${JSON.stringify(payload)}`,
-        );
-      }
-      if (!payload || watchRoom.status !== "joined") return;
-      applyHostContent(payload);
-    });
-    return off;
-    // applyHostContent is stable (defined inline below); we intentionally
-    // re-subscribe when the relevant episode/movie identifiers change so
-    // the closure stays fresh.
-  }, [
-    watchRoom.onJoinMismatch,
-    watchRoom.status,
-    movieDetails.id,
-    movieDetails.originalType,
-    movieDetails.type,
-    movieDetails.episodes,
-    movieDetails.title,
-    movieDetails.releaseDate,
-    episode?.id,
-    episode?.season,
-    episode?.number,
-    navigate,
-  ]);
-
-  // React to live roomContent updates while already in a room (host changed
-  // movie/episode after the guest joined). This is a separate effect because
-  // onJoinMismatch only fires on the initial join. We depend on the actual
-  // content identifiers (not just inRoom/isHost) so this re-runs whenever
-  // the host navigates to a new movie/episode.
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
-      console.log(
-        `[WatchTogether][guest-effect] running. inRoom=${watchRoom.inRoom} isHost=${watchRoom.isHost} status=${watchRoom.status} rc=${JSON.stringify(watchRoom.roomContent)}`,
-      );
-    }
-    if (!watchRoom.inRoom) return;
-    if (!watchRoom.roomContent) return;
-    // Don't re-apply our own broadcast back to ourselves — but the
-    // host's hook already drops content:update echoes via the
-    // CONTENT_CHANGE_IGNORE_MS guard. Just check `status` to be safe.
-    if (watchRoom.status !== "joined") return;
-    applyHostContent(watchRoom.roomContent);
-    if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
-      console.log(
-        `[WatchTogether] guest received roomContent: s${watchRoom.roomContent?.season}e${watchRoom.roomContent?.episode} tmdb=${watchRoom.roomContent?.tmdbId}`,
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchRoom.inRoom, watchRoom.status, watchRoom.roomContent]);
-
-  function applyHostContent(payload) {
-    if (!payload || watchRoom.status !== "joined") return;
-    if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
-      console.log(
-        `[WatchTogether][applyHostContent] called: payload=${JSON.stringify(payload)} movieDetailsType=${movieDetails?.type} movieDetailsId=${movieDetails?.id}`,
-      );
-    }
-
-    // Movie change — navigate to the new movie
-    if (
-      payload.mediaType === "movie" &&
-      movieDetails.originalType === "movie"
-    ) {
-      const newMovieId = extractIdFromCleanId(payload.movieId);
-      if (newMovieId && String(newMovieId) !== String(movieDetails.id)) {
-        const player = videoRef.current || playerRef.current;
-        if (player) {
-          try {
-            player.pause();
-          } catch (e) {}
-        }
-        navigate(`/watch?id=${payload.movieId}`);
-        return;
-      }
-      return;
-    }
-
-    // TV Series change — episode/season
-    if (
-      payload.mediaType === "tv" &&
-      movieDetails.type === "TV Series" &&
-      (payload.season !== episode?.season ||
-        payload.episode !== episode?.number)
-    ) {
-      const target = movieDetails.episodes.find(
-        (ep) => ep.season === payload.season && ep.number === payload.episode,
-      );
-      if (target) {
-        const player = videoRef.current || playerRef.current;
-        if (player) {
-          try {
-            player.pause();
-          } catch (e) {}
-        }
-        setIsServerLoading(true);
-        setEpisode(target);
-        try {
-          localStorage.setItem(
-            `lastPickedEpisodeV1_${movieDetails.title.replace(/[.~*\/\[\]]/g, "")}_${movieDetails.releaseDate}`,
-            JSON.stringify(target),
-          );
-        } catch (e) {}
-        if (typeof window !== "undefined") {
-          // eslint-disable-next-line no-console
-          console.log(
-            `[WatchTogether] guest switched to S${target.season}E${target.number}`,
-          );
-        }
-      } else if (typeof window !== "undefined") {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[WatchTogether] host requested S${payload.season}E${payload.episode} but it was not found in movieDetails.episodes (have ${movieDetails.episodes.length} episodes)`,
-        );
-      }
-    } else if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
-      console.log(
-        `[WatchTogether][applyHostContent] NO MATCH: payload.season=${payload.season} payload.episode=${payload.episode} payload.mediaType=${payload.mediaType} movieDetails.type=${movieDetails?.type} episode.season=${episode?.season} episode.number=${episode?.number}`,
-      );
-    }
-  }
-
-  // Host: broadcast content changes (movie/episode/server)
-  useEffect(() => {
-    if (!watchRoom.inRoom || !watchRoom.isHost) return;
-    if (!movieDetails.id || !movieDetails.originalType) return;
-
-    const idStr = `${movieDetails.originalType}/${formatForCleanId(movieDetails.title)}-${movieDetails.id}`;
-    const selectedServerObj = filteredEnabledServers.find(
-      (s) => s.serverNumber === selectedServer,
-    );
-
-    try {
-      watchRoom.broadcastContent({
-        movieId: idStr,
-        tmdbId: movieDetails.id,
-        title: movieDetails.title,
-        releaseDate: movieDetails.releaseDate,
-        mediaType: movieDetails.originalType,
-        season: episode?.season ?? null,
-        episode: episode?.number ?? null,
-        // Display name (e.g. "Vidsrc") so guests see what server the host
-        // is on, not the implementation key.
-        serverName: selectedServerObj?.name ?? null,
-        serverProvider: selectedServerObj?.providerName ?? null,
-      });
-      if (typeof window !== "undefined") {
-        // eslint-disable-next-line no-console
-        console.log(
-          `[WatchTogether] host broadcast content: ${movieDetails.originalType} s${episode?.season ?? "?"}e${episode?.number ?? "?"} server=${selectedServerObj?.name ?? "?"}`,
-        );
-      }
-    } catch (e) {}
-  }, [
-    watchRoom.inRoom,
-    watchRoom.isHost,
-    movieDetails.id,
-    movieDetails.originalType,
-    movieDetails.title,
-    movieDetails.releaseDate,
-    episode, // depend on the full episode object so any setEpisode call triggers a broadcast
-    selectedServer,
-    filteredEnabledServers,
-    watchRoom.broadcastContent,
-  ]);
-
-  // Derived content object passed to <WatchRoomPanelContent />. Built from
-  // the current movie/episode/server so the share URL and createRoom call
-  // have the right context.
-  const watchRoomContentProp = (() => {
-    const selectedServerObj = filteredEnabledServers.find(
-      (s) => s.serverNumber === selectedServer,
-    );
-    return {
-      movieId: movieDetails.id
-        ? `${movieDetails.originalType}/${formatForCleanId(movieDetails.title)}-${movieDetails.id}`
-        : null,
-      tmdbId: movieDetails.id ?? null,
-      title: movieDetails.title ?? null,
-      releaseDate: movieDetails.releaseDate ?? null,
-      mediaType: movieDetails.originalType ?? null,
-      season: episode?.season ?? null,
-      episode: episode?.number ?? null,
-      // Use the human-readable display name (e.g. "Vidsrc") for the share URL
-      // — `serverName` is the implementation key (e.g. "vidcloud") and confuses
-      // guests.
-      serverName: selectedServerObj?.name ?? null,
-      serverProvider: selectedServerObj?.providerName ?? null,
-    };
-  })();
-
-  // Toast state — owned by the patch so we can render <WatchRoomToast />
-  // inside the netplayer overlay. We subscribe to watchRoom.onRemoteUpdate
-  // directly here (not via WatchRoomPanelContent) so the toast works even
-  // when the panel modal is closed.
-  const [watchRoomToast, setWatchRoomToast] = useState(null);
-  const watchRoomToastTimerRef = useRef(null);
-  const lastRemotePlayingRef = useRef(null);
-  const lastRemoteTimeRef = useRef(null);
-  const hostMember = watchRoom.members.find((m) => m.isHost) || null;
-  const watchRoomHostName = hostMember?.nickname || "Anfitrião";
-
-  useEffect(() => {
-    if (!watchRoom.inRoom) {
-      lastRemotePlayingRef.current = null;
-      lastRemoteTimeRef.current = null;
-      return undefined;
-    }
-    const SEEK_THRESHOLD_SEC = 3;
-    const showWatchRoomToast = (text, kind) => {
-      setWatchRoomToast({ id: Date.now(), text, kind });
-      if (watchRoomToastTimerRef.current)
-        clearTimeout(watchRoomToastTimerRef.current);
-      watchRoomToastTimerRef.current = setTimeout(
-        () => setWatchRoomToast(null),
-        3000,
-      );
-    };
-    const off = watchRoom.onRemoteUpdate?.((remote) => {
-      if (!remote) return;
-      if (typeof remote.isPlaying === "boolean") {
-        const prev = lastRemotePlayingRef.current;
-        lastRemotePlayingRef.current = remote.isPlaying;
-        if (prev !== null && prev !== remote.isPlaying) {
-          const kind = remote.isPlaying ? "resume" : "pause";
-          const verb = remote.isPlaying ? "retomou" : "pausou";
-          showWatchRoomToast(`${watchRoomHostName} ${verb} a reprodução`, kind);
-        }
-      }
-      if (typeof remote.currentTime === "number") {
-        const prevTime = lastRemoteTimeRef.current;
-        lastRemoteTimeRef.current = remote.currentTime;
-        if (prevTime !== null) {
-          const delta = Math.abs(remote.currentTime - prevTime);
-          if (delta >= SEEK_THRESHOLD_SEC) {
-            const direction =
-              remote.currentTime > prevTime ? "avançou" : "recuou";
-            const mm = Math.floor(remote.currentTime / 60);
-            const ss = Math.floor(remote.currentTime % 60);
-            const t = `${mm}:${String(ss).padStart(2, "0")}`;
-            showWatchRoomToast(
-              `${watchRoomHostName} ${direction} para ${t}`,
-              "seek",
-            );
-          }
-        }
-      }
-    });
-    return () => {
-      if (off) off();
-      if (watchRoomToastTimerRef.current) {
-        clearTimeout(watchRoomToastTimerRef.current);
-        watchRoomToastTimerRef.current = null;
-      }
-    };
-  }, [watchRoom.inRoom, watchRoom.onRemoteUpdate, watchRoomHostName]);
+  
 
   // Show a snackbar when the window crosses the 1024px breakpoint (desktop/mobile boundary)
   // and let the user decide if they want to reload.
@@ -1204,8 +624,6 @@ export default function MovieDetails() {
   // }, []);
 
   const nextEpisodeOverlay = () => {
-    // Watch Together: only the host picks the next episode.
-    if (watchRoom.inRoom && !watchRoom.isHost) return;
     handleNextEpisode(); // This hides the div
   };
 
@@ -1217,8 +635,6 @@ export default function MovieDetails() {
   };
 
   const handleSkipSegment = () => {
-    // Watch Together: only the host can trigger skip-intro/recap.
-    if (watchRoom.inRoom && !watchRoom.isHost) return;
     lastSkipCheckTimeRef.current = 0;
     if (currentSkipSegment && currentSkipSegment.end) {
       if (videoRef.current) {
@@ -4039,26 +3455,6 @@ export default function MovieDetails() {
         player.currentTime = finalTime;
         initialTimeSetRef.current = true;
       }
-
-      // ── Watch Together: resume from where we paused before a server change
-      if (pendingResumeTimeRef.current != null && watchRoom.inRoom) {
-        const t = pendingResumeTimeRef.current;
-        pendingResumeTimeRef.current = null;
-        try {
-          player.currentTime = t;
-        } catch (e) {}
-        if (watchRoom.isHost) {
-          try {
-            player.play().catch(() => {});
-          } catch (e) {}
-          try {
-            watchRoom.broadcastState({
-              isPlaying: true,
-              currentTime: t,
-            });
-          } catch (e) {}
-        }
-      }
     };
 
     const handleTimeUpdate = async () => {
@@ -4575,8 +3971,14 @@ export default function MovieDetails() {
         stuckQualityCounter = 0;
       }
 
-      // After X consecutive good measurements, try to increase quality
-      if (goodBandwidthCounter >= hlsConfig.consecutiveGoodMeasurements) {
+      // After X consecutive good measurements, try to increase quality.
+      // Skip entirely when the viewer pinned a specific quality manually:
+      // hls.js disables auto level selection then (autoLevelEnabled === false),
+      // and forcing a level here would override their choice.
+      if (
+        hls.autoLevelEnabled &&
+        goodBandwidthCounter >= hlsConfig.consecutiveGoodMeasurements
+      ) {
         const optimalLevel = findOptimalLevel();
 
         // More aggressive quality increase if quality is stuck
@@ -4676,8 +4078,11 @@ export default function MovieDetails() {
       }
 
       const bandwidthKbps = Math.round(hls.bandwidthEstimate / 1000);
-      // If bandwidth is consistently good but we're still at low quality, force an upgrade
+      // If bandwidth is consistently good but we're still at low quality, force
+      // an upgrade — but only while ABR is in charge. When the viewer pins a
+      // specific quality hls.js turns auto level off, so respect that choice.
       if (
+        hls.autoLevelEnabled &&
         bandwidthKbps > hlsConfig.goodBandwidthThreshold &&
         hls.currentLevel < hls.levels.length - 2
       ) {
@@ -4738,222 +4143,83 @@ export default function MovieDetails() {
   };
 
   /* global dashjs */
-
   const handleDashInit = (dashPlayer) => {
     dashRef.current = dashPlayer;
-
-    let goodBandwidthCounter = 0;
-    let stuckQualityCounter = 0;
-
-    const selectedServerEmbed = filteredEnabledServers.find(
-      (server) => server.serverNumber === selectedServer,
-    );
-
+  
+    dashPlayer.updateSettings({
+      streaming: {
+        buffer: {
+          stableBufferTime: 20,
+          bufferTimeAtTopQuality: 30,
+          bufferTimeAtTopQualityLongForm: 60,
+          bufferToKeep: 20,
+        },
+        // counts across the ~2.1s holes, so downloading doesn't run away
+        gaps: { smallGapLimit: 2.5 },
+      },
+    });
+  
     const video = videoElementRef.current || dashPlayer.getVideoElement?.();
-
-    // --- Seeking cleanup (mirrors HLS pattern) ---
-    if (video) {
-      const handleSeeking = () => {
-        console.log("⏩ [DASH] Seeking detected —", video.currentTime);
+    let fragmentCount = 0;
+    let lastQuality = null;
+  
+    const getLevel = (index) => {
+      const info = dashPlayer.getBitrateInfoListFor("video")?.[index];
+      return {
+        height: info?.height || 0,
+        kbps: info ? Math.round(info.bitrate / 1000) : 0,
       };
-      video.addEventListener("seeking", handleSeeking);
-      dashRef.current._seekingCleanup = () => {
-        video.removeEventListener("seeking", handleSeeking);
-      };
-    }
-
-    // --- Helper: find optimal quality index based on average throughput ---
-    const findOptimalQuality = () => {
-      const bitrateList = dashPlayer.getBitrateInfoListFor("video");
-      if (!bitrateList || bitrateList.length === 0) return 0;
-
-      // getAverageThroughput returns kbps (implementation/version dependent)
-      const throughputKbps = Math.round(
-        dashPlayer.getAverageThroughput("video") || 0,
-      );
-
-      for (let i = bitrateList.length - 1; i >= 0; i--) {
-        const levelBitrateKbps = Math.round(bitrateList[i].bitrate / 1000);
-        if (
-          throughputKbps >=
-          levelBitrateKbps * hlsConfig.bandwidthSafetyFactor
-        ) {
-          return i;
-        }
-      }
-      return 0;
     };
-
-    // --- Quality change confirmed (mirrors LEVEL_SWITCHED) ---
+  
+    // Quality now visible on screen
     dashPlayer.on(dashjs.MediaPlayer.events.QUALITY_CHANGE_RENDERED, (e) => {
       if (e.mediaType !== "video") return;
-
-      const bitrateList = dashPlayer.getBitrateInfoListFor("video");
-      const bitrateInfo = bitrateList?.[e.newQuality];
-      const height = bitrateInfo?.height || 0;
-      const bitrateKbps = bitrateInfo
-        ? Math.round(bitrateInfo.bitrate / 1000)
-        : 0;
-
-      const currentTime = video ? Math.round(video.currentTime) : 0;
-      const formattedTime = new Date(currentTime * 1000)
+  
+      const { height, kbps } = getLevel(e.newQuality);
+      const time = new Date((video?.currentTime || 0) * 1000)
         .toISOString()
-        .substr(14, 5);
-
-      console.log(`\n[DASH] Quality Change Confirmed at ${formattedTime}:`);
-      console.log(`➡️ [DASH] Now playing: ${height}p (${bitrateKbps} kbps)`);
-
+        .slice(11, 19);
+      const message = `➡️ [DASH] Now playing: ${height}p (${kbps} kbps) @ ${time}`;
+  
+      console.log(message);
       if (staffPermissionsRef.current.hasPlayerInfo) {
-        setPlayerLogQuality(
-          `➡️ [DASH] Now playing: ${height}p (${bitrateKbps} kbps) @ ${formattedTime}`,
-        );
+        setPlayerLogQuality(message);
       }
     });
-
-    // --- Bandwidth + chunk logging on fragment load (mirrors FRAG_LOADED) ---
+  
+    // Bandwidth, chunk info and download quality
     dashPlayer.on(dashjs.MediaPlayer.events.FRAGMENT_LOADING_COMPLETED, (e) => {
-      try {
-        if (e.mediaType && e.mediaType !== "video") return;
-
-        const throughputKbps = Math.round(
-          dashPlayer.getAverageThroughput("video") || 0,
-        );
-        const formatter = new Intl.NumberFormat("en-US");
-        const formattedThroughput = formatter.format(throughputKbps);
-
-        const currentQuality = dashPlayer.getQualityFor("video");
-        const bitrateList = dashPlayer.getBitrateInfoListFor("video");
-        const currentHeight = bitrateList?.[currentQuality]?.height || 0;
-
-        const chunkSizeMB = e.response?.byteLength
-          ? (e.response.byteLength / (1024 * 1024)).toFixed(2)
-          : null;
-
-        let loadTime = null;
-        const request = e.request;
-        if (request?.requestStartDate && request?.requestEndDate) {
-          loadTime = (
-            (new Date(request.requestEndDate) -
-              new Date(request.requestStartDate)) /
-            1000
-          ).toFixed(2);
-        }
-
-        goodBandwidthCounter++;
-        console.log(
-          `📶 [DASH] Bandwidth #${goodBandwidthCounter}: ${formattedThroughput}kbps (${currentHeight}p)`,
-        );
-
-        if (staffPermissionsRef.current.hasPlayerInfo) {
-          setPlayerLog(
-            `📶 [DASH] Bandwidth #${goodBandwidthCounter}: ${formattedThroughput}kbps (${currentHeight}p)`,
-          );
-        }
-
-        if (chunkSizeMB) {
-          const timeStr = loadTime ? ` in ${loadTime}s` : "";
-          if (staffPermissionsRef.current.hasPlayerInfo) {
-            setChunkLoadingInfo(`🧩 [DASH] Chunk: ${chunkSizeMB}MB${timeStr}`);
-          }
-        }
-
-        // --- Track stuck quality (mirrors HLS logic) ---
-        if (currentHeight <= hlsConfig.lowQualityThreshold) {
-          stuckQualityCounter++;
-        } else if (currentHeight === 720) {
-          stuckQualityCounter++;
-        } else {
-          stuckQualityCounter = 0;
-        }
-
-        // --- After enough good measurements, try to force an upgrade ---
-        if (goodBandwidthCounter >= hlsConfig.consecutiveGoodMeasurements) {
-          const optimalQuality = findOptimalQuality();
-
-          if (
-            ((stuckQualityCounter > hlsConfig.stuckQualityThreshold &&
-              currentHeight <= hlsConfig.lowQualityThreshold) ||
-              (stuckQualityCounter > hlsConfig.stuck720Threshold &&
-                currentHeight === 720)) &&
-            currentHeight !== 0
-          ) {
-            console.log(
-              `↩️↩️ [DASH] Force reset: Quality stuck at ${currentHeight}p for too long`,
-            );
-
-            // Disable auto ABR temporarily and force highest level
-            dashPlayer.updateSettings({
-              streaming: {
-                abr: {
-                  autoSwitchBitrate: { video: false },
-                },
-              },
-            });
-            dashPlayer.setQualityFor("video", bitrateList.length - 1);
-            stuckQualityCounter = 0;
-
-            setTimeout(() => {
-              if (dashRef.current) {
-                dashPlayer.updateSettings({
-                  streaming: {
-                    abr: {
-                      autoSwitchBitrate: { video: true },
-                    },
-                  },
-                });
-                console.log(
-                  "🅰🆄🆃🅾✅ [DASH] Re-enabled ABR after forced quality change",
-                );
-              }
-            }, 10000);
-          } else if (optimalQuality > currentQuality) {
-            console.log(
-              `>> [DASH] Forcing quality increase to level ${optimalQuality} (${bitrateList[optimalQuality].height}p)`,
-            );
-            dashPlayer.setQualityFor("video", optimalQuality);
-          }
-        }
-      } catch (error) {
-        console.warn("Error processing DASH fragment data:", error);
+      const { request, response, error } = e;
+      if (error || request?.mediaType !== "video") return;
+      if (request.type !== "MediaSegment") return;
+  
+      const { height, kbps } = getLevel(request.quality);
+      if (request.quality !== lastQuality) {
+        console.log(`🎚️ [DASH] Downloading: ${height}p (${kbps} kbps)`);
+        lastQuality = request.quality;
+      }
+  
+      if (!staffPermissionsRef.current.hasPlayerInfo) return;
+  
+      const throughput = Math.round(
+        dashPlayer.getAverageThroughput("video") || 0,
+      ).toLocaleString("en-US");
+      setPlayerLog(
+        `📶 [DASH] Bandwidth #${++fragmentCount}: ${throughput}kbps (${height}p)`,
+      );
+  
+      if (response?.byteLength) {
+        const sizeMB = (response.byteLength / (1024 * 1024)).toFixed(2);
+        const { requestStartDate: start, requestEndDate: end } = request;
+        const time = start && end ? ` in ${((end - start) / 1000).toFixed(2)}s` : "";
+        setChunkLoadingInfo(`🧩 [DASH] Chunk: ${sizeMB}MB${time}`);
       }
     });
-
-    // --- Periodic quality check (mirrors HLS qualityCheckInterval) ---
-    const qualityCheckInterval = setInterval(() => {
-      if (!dashRef.current) {
-        clearInterval(qualityCheckInterval);
-        return;
-      }
-
-      const throughputKbps = Math.round(
-        dashPlayer.getAverageThroughput("video") || 0,
-      );
-      const bitrateList = dashPlayer.getBitrateInfoListFor("video");
-      const currentQuality = dashPlayer.getQualityFor("video");
-
-      if (
-        throughputKbps > hlsConfig.goodBandwidthThreshold &&
-        currentQuality < bitrateList.length - 2
-      ) {
-        const optimalQuality = findOptimalQuality();
-        if (optimalQuality > currentQuality) {
-          console.log(
-            `... [DASH] Periodic check: Forcing quality increase to level ${optimalQuality} (${bitrateList[optimalQuality].height}p)`,
-          );
-          dashPlayer.setQualityFor("video", optimalQuality);
-        }
-      }
-    }, hlsConfig.qualityCheckInterval);
-
-    // Store interval id so cleanup effect can clear it explicitly
-    dashRef.current._qualityCheckInterval = qualityCheckInterval;
-
-    // --- Error handling ---
+  
     dashPlayer.on(dashjs.MediaPlayer.events.ERROR, (e) => {
       console.error("[DASH] Player error:", e.error);
     });
-
-    // --- MediaSession metadata (same as HLS init) ---
+  
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         artwork: [
@@ -4968,8 +4234,6 @@ export default function MovieDetails() {
   };
 
   const handlePreviousEpisode = async () => {
-    // Watch Together: only the host can change episodes.
-    if (watchRoom.inRoom && !watchRoom.isHost) return;
     const currentSeason = episode.season;
     const currentEpisodeNumber = episode.number;
     const episodes = seasonData[currentSeason];
@@ -5073,8 +4337,6 @@ export default function MovieDetails() {
   };
 
   const handleNextEpisode = async () => {
-    // Watch Together: only the host can change episodes.
-    if (watchRoom.inRoom && !watchRoom.isHost) return;
     setIsNextEpisodeOverlay(false);
     setHasUserDismissedOverlay(false);
 
@@ -5243,28 +4505,6 @@ export default function MovieDetails() {
   }, [movieDetails]);
 
   const handleServerClick = (serverNumber) => {
-    // ── Watch Together: pause everyone and remember the time to resume
-    // after the new server's stream loads.
-    const wrPlayer = videoRef.current || playerRef.current;
-    if (wrPlayer) {
-      try {
-        wrPlayer.pause();
-      } catch (e) {}
-      try {
-        pendingResumeTimeRef.current = wrPlayer.currentTime || 0;
-      } catch (e) {
-        pendingResumeTimeRef.current = 0;
-      }
-    }
-    if (watchRoom.inRoom) {
-      try {
-        watchRoom.broadcastState({
-          isPlaying: false,
-          currentTime: pendingResumeTimeRef.current || 0,
-        });
-      } catch (e) {}
-    }
-
     if (selectedServer !== serverNumber) {
       clearServerAutoSwitchPending();
       if (videoRef.current) {
@@ -5275,34 +4515,6 @@ export default function MovieDetails() {
       setSelectedServer(serverNumber);
       setIsManualServerSelection(true);
       setShowDivLoader(true); // Activate loader if it's a different server
-
-      // Watch Together: also broadcast the new server name/provider so
-      // guests can see "host is on Vidsrc" in the panel and (later)
-      // auto-select the same server. Server choice is local per-user,
-      // but the *name* is shared for context.
-      if (watchRoom.inRoom && watchRoom.isHost) {
-        try {
-          const newServerObj = filteredEnabledServers.find(
-            (s) => s.serverNumber === serverNumber,
-          );
-          if (newServerObj) {
-            const idStr = `${movieDetails.originalType}/${formatForCleanId(movieDetails.title)}-${movieDetails.id}`;
-            watchRoom.broadcastContent({
-              movieId: idStr,
-              tmdbId: movieDetails.id,
-              title: movieDetails.title,
-              releaseDate: movieDetails.releaseDate,
-              mediaType: movieDetails.originalType,
-              season: episode?.season ?? null,
-              episode: episode?.number ?? null,
-              // Use the display name (e.g. "Vidsrc") so guests see the
-              // same string the host sees in the server selector.
-              serverName: newServerObj.name ?? null,
-              serverProvider: newServerObj.providerName ?? null,
-            });
-          }
-        } catch (e) {}
-      }
     }
   };
 
@@ -5330,78 +4542,79 @@ export default function MovieDetails() {
   }, [selectedServer]);
 
   async function fetchM3U8(m3u8Link, { timeout = 15000, controller } = {}) {
-    let timeoutId;
-    try {
-      timeoutId = setTimeout(() => controller.abort(), timeout);
-      const response = await fetch(m3u8Link, { signal: controller.signal });
-      if (!response.ok)
-        throw new Error(`HTTP error! Status: ${response.status}`);
-      const text = await response.text();
+    return [{ file: m3u8Link, label: "auto" }];
+    // let timeoutId;
+    // try {
+    //   timeoutId = setTimeout(() => controller.abort(), timeout);
+    //   const response = await fetch(m3u8Link, { signal: controller.signal });
+    //   if (!response.ok)
+    //     throw new Error(`HTTP error! Status: ${response.status}`);
+    //   const text = await response.text();
 
-      const lines = text.split("\n");
-      const streams = [];
-      let lastStreamLabel = "auto";
-      let hasResolution = false;
+    //   const lines = text.split("\n");
+    //   const streams = [];
+    //   let lastStreamLabel = "auto";
+    //   let hasResolution = false;
 
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
+    //   for (let i = 0; i < lines.length; i++) {
+    //     const line = lines[i].trim();
 
-        if (line && line.startsWith("#EXT-X-STREAM-INF")) {
-          hasResolution = true;
-          const resolutionMatch = line.match(/RESOLUTION=(\d+)x(\d+)/);
-          if (resolutionMatch) {
-            lastStreamLabel = resolutionMatch[2];
-          }
-        } else if (line && !line.startsWith("#")) {
-          let streamLink;
-          if (line.startsWith("https")) {
-            streamLink = line;
-          } else {
-            const baseLink = m3u8Link.substring(
-              0,
-              m3u8Link.lastIndexOf("/") + 1,
-            );
-            const cleanPath = line.startsWith("/") ? line.substring(1) : line;
-            streamLink = baseLink + cleanPath;
-          }
+    //     if (line && line.startsWith("#EXT-X-STREAM-INF")) {
+    //       hasResolution = true;
+    //       const resolutionMatch = line.match(/RESOLUTION=(\d+)x(\d+)/);
+    //       if (resolutionMatch) {
+    //         lastStreamLabel = resolutionMatch[2];
+    //       }
+    //     } else if (line && !line.startsWith("#")) {
+    //       let streamLink;
+    //       if (line.startsWith("https")) {
+    //         streamLink = line;
+    //       } else {
+    //         const baseLink = m3u8Link.substring(
+    //           0,
+    //           m3u8Link.lastIndexOf("/") + 1,
+    //         );
+    //         const cleanPath = line.startsWith("/") ? line.substring(1) : line;
+    //         streamLink = baseLink + cleanPath;
+    //       }
 
-          // Check for duplicate labels and append (2) if needed
-          const isDuplicate = streams.some(
-            (s) => s.label === lastStreamLabel && lastStreamLabel !== "auto",
-          );
-          const finalLabel = isDuplicate
-            ? `${lastStreamLabel} (2)`
-            : lastStreamLabel;
+    //       // Check for duplicate labels and append (2) if needed
+    //       const isDuplicate = streams.some(
+    //         (s) => s.label === lastStreamLabel && lastStreamLabel !== "auto",
+    //       );
+    //       const finalLabel = isDuplicate
+    //         ? `${lastStreamLabel} (2)`
+    //         : lastStreamLabel;
 
-          streams.push({ file: streamLink, label: finalLabel });
-          lastStreamLabel = "auto";
+    //       streams.push({ file: streamLink, label: finalLabel });
+    //       lastStreamLabel = "auto";
 
-          streams.sort((a, b) => {
-            const baseA = a.label.replace(" (2)", "");
-            const baseB = b.label.replace(" (2)", "");
-            const numA = isNaN(baseA) ? -Infinity : Number(baseA);
-            const numB = isNaN(baseB) ? -Infinity : Number(baseB);
-            if (numB !== numA) return numB - numA; // Sort by resolution descending
-            return a.label.includes("(2)") ? 1 : -1; // Original before duplicate
-          });
-        }
-      }
+    //       streams.sort((a, b) => {
+    //         const baseA = a.label.replace(" (2)", "");
+    //         const baseB = b.label.replace(" (2)", "");
+    //         const numA = isNaN(baseA) ? -Infinity : Number(baseA);
+    //         const numB = isNaN(baseB) ? -Infinity : Number(baseB);
+    //         if (numB !== numA) return numB - numA; // Sort by resolution descending
+    //         return a.label.includes("(2)") ? 1 : -1; // Original before duplicate
+    //       });
+    //     }
+    //   }
 
-      if (!hasResolution) {
-        return [{ file: m3u8Link, label: "auto" }];
-      }
+    //   if (!hasResolution) {
+    //     return [{ file: m3u8Link, label: "auto" }];
+    //   }
 
-      const filteredStreams = streams.filter(
-        (stream) => stream.label !== "auto",
-      );
+    //   const filteredStreams = streams.filter(
+    //     (stream) => stream.label !== "auto",
+    //   );
 
-      return [{ file: m3u8Link, label: "auto" }, ...filteredStreams];
-    } catch (error) {
-      console.error("Error fetching m3u8:", error);
-      throw error;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
+    //   return [{ file: m3u8Link, label: "auto" }, ...filteredStreams];
+    // } catch (error) {
+    //   console.error("Error fetching m3u8:", error);
+    //   throw error;
+    // } finally {
+    //   if (timeoutId) clearTimeout(timeoutId);
+    // }
   }
 
   //SUBTITLES — only fetch once per movie/episode key, and only when embedUrls has a source
@@ -5949,253 +5162,6 @@ export default function MovieDetails() {
     };
   }, [movieDetails, episode, movieDetails.id, selectedServer, isVisible]);
 
-  // useEffect(() => {
-  //   const abortController = new AbortController();
-  //   const { signal } = abortController;
-
-  //   if (movieDetails.id > 0 && selectedServer !== null && isVisible === false) {
-  //     setSourceUnavailable(false);
-  //     setIsStillFetching(true);
-
-  //     const fetchDataForServer = async (serverIndex) => {
-  //       if (currentFetchController.current) {
-  //         currentFetchController.current.abort();
-  //       }
-  //       const controller = new AbortController();
-  //       currentFetchController.current = controller;
-
-  //       const server = filteredEnabledServers[serverIndex];
-
-  //       if (!server) {
-  //         setIsStillFetching(false);
-  //         setIsServerLoading(false);
-  //         setSourceUnavailable(true);
-  //         setEmbedUrls([]);
-  //         return;
-  //       }
-
-  //       const { serverNumber, serverName, providerName, providerUrl, audio } = server;
-  //       let timeoutId;
-
-  //       try {
-  //         setServerStates((prev) => ({ ...prev, [serverNumber]: "loading" }));
-  //         setIsServerLoading(true);
-
-  //         timeoutId = setTimeout(() => {
-  //           setServerStates((prev) => ({
-  //             ...prev,
-  //             [serverNumber]: "notWorking",
-  //           }));
-  //           setIsServerLoading(true);
-
-  //           if (serverIndex === filteredEnabledServers.length - 1) {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //             setIsServerLoading(false);
-  //             setIsIframe(false);
-  //           } else if (!isManualServerSelection) {
-  //             scheduleAutoServerSwitch();
-  //           } else {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //             setIsServerLoading(false);
-  //             setIsIframe(false);
-  //           }
-  //           console.error(
-  //             `Loading for server ${serverNumber} exceeded 20 seconds.`,
-  //           );
-  //         }, SERVER_FETCH_PROGRESS_MS);
-
-  //         // ---------- EMBED (special case) ----------
-  //         if (serverName === "embed") {
-  //           let embedUrl = "";
-
-  //           if (movieDetails.type === "Movie") {
-  //             embedUrl = `${providerUrl.replace("{media_type}", "movie").replace("{tmdb}", `${movieDetails.id}`).replace("/{season}/{episode}", "").replace("&season={season}&episode={episode}", "").replace("?s={season}&e={episode}", "").replace("-{season}-{episode}", "")}`;
-  //           } else if (movieDetails.type === "TV Series") {
-  //             embedUrl = `${providerUrl.replace("{media_type}", "tv").replace("{tmdb}", `${movieDetails.id}`).replace("{season}", `${episode.season}`).replace("{episode}", `${episode.number}`)}`;
-  //           }
-  //           clearTimeout(timeoutId);
-  //           setIsIframe(true);
-  //           setEmbedUrls2([{ file: embedUrl, label: "auto" }]);
-  //           setIsStillFetching(false);
-  //           setIsServerLoading(false);
-  //           setServerStates((prev) => ({ ...prev, [serverNumber]: "working" }));
-  //           return;
-  //         }
-
-  //         // ---------- Build API URL (single endpoint for all) ----------
-  //         let apiUrl = "";
-  //         if (movieDetails.type === "Movie") {
-  //           apiUrl = `${API_ENDPOINTS.STREAMAMOS_PROVIDERS}providers/${providerName}?keyword=${encodeURIComponent(movieDetails.title)}&tmdbid=${movieDetails.id}&year=${movieDetails.releaseDate ? movieDetails.releaseDate.substring(0, 4) : ""}&season=0&episode=0&server=${serverName}${audio ? `&audio=${audio}` : ""}`;
-  //         } else if (movieDetails.type === "TV Series") {
-  //           apiUrl = `${API_ENDPOINTS.STREAMAMOS_PROVIDERS}providers/${providerName}?keyword=${encodeURIComponent(movieDetails.title)}&tmdbid=${movieDetails.id}&year=${movieDetails.releaseDate ? movieDetails.releaseDate.substring(0, 4) : ""}&season=${episode.season}&episode=${episode.number}&server=${serverName}${audio ? `&audio=${audio}&original_season=${episode.original_season}&season_name=${encodeURIComponent(movieDetails.seasons.find((season) => season.season_number === episode.season)?.name || "")}&episode_airdate=${episode.air_date}&episode_title=${encodeURIComponent(episode.title)}` : ""}`;
-  //         }
-
-  //         // ---------- Fetch data ----------
-  //         const response = await fetch(apiUrl, { signal });
-  //         const data = await response.json();
-
-  //         if (data && data.sources && data.sources.source) {
-  //           clearTimeout(timeoutId);
-
-  //           const { is_mp4, proxy_api } = server; // read from server config
-  //           let m3u8Link = "";
-  //           let fetchedm3u8Link = [];
-
-  //           // ---------- MP4 case ----------
-  //           if (is_mp4) {
-  //             if (data.proxy && proxy_api) {
-  //               const headers = { referer: data.referer, ...(data.additional_headers || {}) };
-  //               m3u8Link = proxy_api
-  //                 .replace("{m3u8Link}", encodeURIComponent(data.sources.source))
-  //                 .replace("{headers}", encodeURIComponent(JSON.stringify(headers)));
-  //             } else {
-  //               m3u8Link = data.sources.source;
-  //             }
-
-  //             setEmbedUrls([
-  //               { file: m3u8Link, label: "auto", type: "mp4" },
-  //               { episode: movieDetails.type === "Movie" ? "Movie" : episode },
-  //             ]);
-  //             setIsMP4(true);
-  //             setIsIframe(false);
-  //           }
-
-  //           // ---------- Non-MP4 (m3u8) case ----------
-  //           else {
-  //             if (data.proxy && proxy_api) {
-  //               const headers = { referer: data.referer, ...(data.additional_headers || {}) };
-  //               m3u8Link = proxy_api
-  //                 .replace("{m3u8Link}", encodeURIComponent(data.sources.source))
-  //                 .replace("{headers}", encodeURIComponent(JSON.stringify(headers)));
-  //             } else {
-  //               m3u8Link = data.sources.source;
-  //             }
-
-  //             try {
-  //               fetchedm3u8Link = await fetchM3U8(m3u8Link, {
-  //                 timeout: 15000,
-  //                 controller,
-  //               });
-  //               setEmbedUrls([
-  //                 ...fetchedm3u8Link,
-  //                 { episode: movieDetails.type === "Movie" ? "Movie" : episode },
-  //               ]);
-  //               setIsMP4(false);
-  //               setIsIframe(false);
-  //             } catch (e) {
-  //               setServerStates((prev) => ({ ...prev, [serverNumber]: "notWorking" }));
-  //               if (!isManualServerSelection) {
-  //                 scheduleAutoServerSwitch();
-  //               } else {
-  //                 setSourceUnavailable(true);
-  //                 setEmbedUrls([]);
-  //                 setIsStillFetching(false);
-  //                 setIsServerLoading(false);
-  //                 setIsIframe(false);
-  //               }
-  //               return;
-  //             }
-  //           }
-
-  //           // ---------- Success ----------
-  //           setServerStates((prev) => ({ ...prev, [serverNumber]: "working" }));
-  //           setIsServerLoading(false);
-  //           setIsStillFetching(false);
-  //           setIsNextEpisodeOverlay(false);
-  //           setHasUserDismissedOverlay(false);
-  //         } else {
-  //           // No data from API
-  //           clearTimeout(timeoutId);
-  //           setServerStates((prev) => ({ ...prev, [serverNumber]: "notWorking" }));
-  //           setIsServerLoading(true);
-
-  //           if (serverIndex === filteredEnabledServers.length - 1) {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //             setIsServerLoading(false);
-  //             setIsIframe(false);
-  //           } else if (!isManualServerSelection) {
-  //             scheduleAutoServerSwitch();
-  //           } else {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //             setIsServerLoading(false);
-  //             setIsIframe(false);
-  //           }
-  //         }
-  //       } catch (error) {
-  //         if (error.name === "AbortError") {
-  //           console.log("Fetch aborted");
-  //           clearTimeout(timeoutId);
-  //           const server = filteredEnabledServers[serverIndex];
-  //           const serverNumber = server?.serverNumber;
-  //           setServerStates((prev) => ({
-  //             ...prev,
-  //             [serverNumber]: "notWorking",
-  //           }));
-  //           setIsServerLoading(false);
-  //         } else {
-  //           clearTimeout(timeoutId);
-  //           console.error("Error fetching data:", error);
-  //           const server = filteredEnabledServers[serverIndex];
-  //           const serverNumber = server?.serverNumber;
-  //           setServerStates((prev) => ({
-  //             ...prev,
-  //             [serverNumber]: "notWorking",
-  //           }));
-  //           setIsServerLoading(false);
-
-  //           if (serverIndex === filteredEnabledServers.length - 1) {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //           } else if (!isManualServerSelection) {
-  //             scheduleAutoServerSwitch();
-  //           } else {
-  //             setSourceUnavailable(true);
-  //             setEmbedUrls([]);
-  //             setIsStillFetching(false);
-  //             setIsServerLoading(false);
-  //             setIsIframe(false);
-  //           }
-  //         }
-  //       }
-  //     };
-
-  //     const tryServers = async (index = 0) => {
-  //       if (index >= filteredEnabledServers.length) {
-  //         setSourceUnavailable(true);
-  //         setEmbedUrls([]);
-  //         setIsStillFetching(false);
-  //         setIsServerLoading(false);
-  //         setIsIframe(false);
-  //         return;
-  //       }
-  //       await fetchDataForServer(index);
-  //     };
-
-  //     tryServers(
-  //       filteredEnabledServers.findIndex(
-  //         (server) => server.serverNumber === selectedServer,
-  //       ),
-  //     );
-  //     setPlayerLogQuality("");
-  //     setPlayerLog("");
-  //     setChunkLoadingInfo("");
-  //   }
-
-  //   return () => {
-  //     clearServerAutoSwitchPending();
-  //     abortController.abort();
-  //   };
-  // }, [movieDetails, episode, movieDetails.id, selectedServer, isVisible]);
-
   useEffect(() => {
     return () => {
       if (currentFetchController.current) {
@@ -6435,6 +5401,7 @@ export default function MovieDetails() {
                 sources={embedUrl}
                 subtitles={subtitlesArray}
                 skipsegments={skipSegments}
+                useAutoSource={true}
                 hlsConfig={
                   !isMP4
                     ? {
@@ -6467,11 +5434,12 @@ export default function MovieDetails() {
                     ? {
                         streaming: {
                           buffer: {
-                            bufferTimeAtTopQuality: 120,           // lower 180 → 120 for safety
-                            bufferTimeAtTopQualityLongForm: 150,   // 180 → 150; headroom for overshoot
+                            stableBufferTime: 20,
+                            bufferTimeAtTopQuality: 30,
+                            bufferTimeAtTopQualityLongForm: 60,
                             longFormContentDurationThreshold: 600,
                             bufferToKeep: 20,
-                            bufferPruningInterval: 3,              // ⚠️ 10 → 3: THE FIX THAT STOPS OVERSHOOT
+                            bufferPruningInterval: 10,
                           },
                           gaps: {
                             jumpGaps: true,
@@ -6480,16 +5448,10 @@ export default function MovieDetails() {
                             threshold: 0.3,
                           },
                           abr: {
-                            bandwidthSafetyFactor: 0.99,
                             usePixelRatioInLimitBitrateByPortal: false,
-                            minBitrate: { audio: -1, video: -1 },
                           },
-                          retryAttempts: {
-                            MediaSegment: 1,
-                          },
-                          retryIntervals: {
-                            MediaSegment: 1000,
-                          },
+                          retryAttempts: { MediaSegment: 3 },
+                          retryIntervals: { MediaSegment: 1000 },
                         },
                       }
                     : undefined
@@ -6509,10 +5471,6 @@ export default function MovieDetails() {
                                 <>
                                   <Overlay />
                                   <div className={styles.overlayDiv}>
-                                    {/* Watch Together toast — shows "HostName
-                                        paused / resumed / seeked to..." above
-                                        the player. Positioned absolutely. */}
-                                    <WatchRoomToast toast={watchRoomToast} />
                                     {(showDivLoader || isServerLoading) && (
                                       <div
                                         className={`${styles.loader} ${styles.loadervideo}`}
@@ -6521,35 +5479,10 @@ export default function MovieDetails() {
                                       </div>
                                     )}
                                     {currentSkipSegment && (
-                                      <div
-                                        className={styles.overlayButtons1}
-                                        style={
-                                          isRoomLocked
-                                            ? {
-                                                pointerEvents: "none",
-                                                opacity: 0.35,
-                                              }
-                                            : undefined
-                                        }
-                                        title={
-                                          isRoomLocked
-                                            ? "O anfitrião controla a reprodução nesta sala"
-                                            : undefined
-                                        }
-                                      >
+                                      <div className={styles.overlayButtons1}>
                                         <button
                                           onClick={handleSkipSegment}
-                                          disabled={isRoomLocked}
-                                          style={
-                                            isRoomLocked
-                                              ? { cursor: "not-allowed" }
-                                              : undefined
-                                          }
-                                          title={
-                                            isRoomLocked
-                                              ? "Bloqueado — o anfitrião controla a sala"
-                                              : "Pode não funcionar corretamente em todos os servidores"
-                                          }
+                                          title="Pode não funcionar corretamente em todos os servidores"
                                         >
                                           <RiSkipRightLine size={28} />
                                           <p className={styles.overlayNextPTag}>
@@ -6568,34 +5501,13 @@ export default function MovieDetails() {
                                     )}
                                     {isNextEpisodeOverlay &&
                                       !hasUserDismissedOverlay && (
-                                        <div
-                                          className={styles.overlayButtons}
-                                          style={
-                                            isRoomLocked
-                                              ? {
-                                                  pointerEvents: "none",
-                                                  opacity: 0.35,
-                                                }
-                                              : undefined
-                                          }
-                                          title={
-                                            isRoomLocked
-                                              ? "O anfitrião controla a reprodução nesta sala"
-                                              : undefined
-                                          }
-                                        >
+                                        <div className={styles.overlayButtons}>
                                           <button
                                             onClick={() =>
                                               setHasUserDismissedOverlay(true)
                                             }
                                             className={
                                               styles.closeOverlayButton
-                                            }
-                                            disabled={isRoomLocked}
-                                            style={
-                                              isRoomLocked
-                                                ? { cursor: "not-allowed" }
-                                                : undefined
                                             }
                                           >
                                             X
@@ -6608,12 +5520,6 @@ export default function MovieDetails() {
                                                       `/watch?id=${getNextMovie()?.cleanId}`,
                                                     )
                                                 : nextEpisodeOverlay
-                                            }
-                                            disabled={isRoomLocked}
-                                            style={
-                                              isRoomLocked
-                                                ? { cursor: "not-allowed" }
-                                                : undefined
                                             }
                                           >
                                             <BiSkipNext size={36} />
@@ -6644,9 +5550,6 @@ export default function MovieDetails() {
                             ? () => (
                                 <>
                                   <div className={styles.overlayDiv}>
-                                    {/* Watch Together toast — see desktop
-                                        variant. */}
-                                    <WatchRoomToast toast={watchRoomToast} />
                                     {(showDivLoader || isServerLoading) && (
                                       <div
                                         className={`${styles.loader} ${styles.loadervideo}`}
@@ -6655,35 +5558,10 @@ export default function MovieDetails() {
                                       </div>
                                     )}
                                     {currentSkipSegment && (
-                                      <div
-                                        className={styles.overlayButtons1}
-                                        style={
-                                          isRoomLocked
-                                            ? {
-                                                pointerEvents: "none",
-                                                opacity: 0.35,
-                                              }
-                                            : undefined
-                                        }
-                                        title={
-                                          isRoomLocked
-                                            ? "O anfitrião controla a reprodução nesta sala"
-                                            : undefined
-                                        }
-                                      >
+                                      <div className={styles.overlayButtons1}>
                                         <button
                                           onClick={handleSkipSegment}
-                                          disabled={isRoomLocked}
-                                          style={
-                                            isRoomLocked
-                                              ? { cursor: "not-allowed" }
-                                              : undefined
-                                          }
-                                          title={
-                                            isRoomLocked
-                                              ? "Bloqueado — o anfitrião controla a sala"
-                                              : "Pode não funcionar corretamente em todos os servidores"
-                                          }
+                                          title="Pode não funcionar corretamente em todos os servidores"
                                         >
                                           <RiSkipRightLine size={28} />
                                           <p className={styles.overlayNextPTag}>
@@ -6702,34 +5580,13 @@ export default function MovieDetails() {
                                     )}
                                     {isNextEpisodeOverlay &&
                                       !hasUserDismissedOverlay && (
-                                        <div
-                                          className={styles.overlayButtons}
-                                          style={
-                                            isRoomLocked
-                                              ? {
-                                                  pointerEvents: "none",
-                                                  opacity: 0.35,
-                                                }
-                                              : undefined
-                                          }
-                                          title={
-                                            isRoomLocked
-                                              ? "O anfitrião controla a reprodução nesta sala"
-                                              : undefined
-                                          }
-                                        >
+                                        <div className={styles.overlayButtons}>
                                           <button
                                             onClick={() =>
                                               setHasUserDismissedOverlay(true)
                                             }
                                             className={
                                               styles.closeOverlayButton
-                                            }
-                                            disabled={isRoomLocked}
-                                            style={
-                                              isRoomLocked
-                                                ? { cursor: "not-allowed" }
-                                                : undefined
                                             }
                                           >
                                             X
@@ -6742,12 +5599,6 @@ export default function MovieDetails() {
                                                       `/watch?id=${getNextMovie()?.cleanId}`,
                                                     )
                                                 : nextEpisodeOverlay
-                                            }
-                                            disabled={isRoomLocked}
-                                            style={
-                                              isRoomLocked
-                                                ? { cursor: "not-allowed" }
-                                                : undefined
                                             }
                                           >
                                             <BiSkipNext size={36} />
@@ -7163,45 +6014,17 @@ export default function MovieDetails() {
                     }}
                   >
                     {movieDetails.type === "TV Series" && (
-                      <div
-                        className={styles.prevnextBotoes}
-                        style={
-                          isRoomLocked
-                            ? { pointerEvents: "none", opacity: 0.4 }
-                            : undefined
-                        }
-                        title={
-                          isRoomLocked
-                            ? "O anfitrião controla a reprodução nesta sala"
-                            : undefined
-                        }
-                      >
+                      <div className={styles.prevnextBotoes}>
                         <button
                           onClick={handlePreviousEpisode}
                           className={styles.prevButton}
-                          title={
-                            isRoomLocked
-                              ? "Bloqueado — o anfitrião controla a sala"
-                              : "Episódio Anterior"
-                          }
-                          disabled={isRoomLocked}
-                          style={
-                            isRoomLocked ? { cursor: "not-allowed" } : undefined
-                          }
+                          title="Episódio Anterior"
                         >
                           <BiSkipPrevious size={36} />
                         </button>
                         <button
                           onClick={handleNextEpisode}
-                          title={
-                            isRoomLocked
-                              ? "Bloqueado — o anfitrião controla a sala"
-                              : "Próximo Episódio"
-                          }
-                          disabled={isRoomLocked}
-                          style={
-                            isRoomLocked ? { cursor: "not-allowed" } : undefined
-                          }
+                          title="Próximo Episódio"
                         >
                           <BiSkipNext size={36} />
                           <p>Próximo Episódio</p>
@@ -7266,19 +6089,6 @@ export default function MovieDetails() {
                             </div>
                           </ClickAwayListener>
                         </div>
-                      )}
-                      {/* Watch Together button — lives in the button bar
-                          next to Favorito / Cinema, instead of floating over
-                          the player. The toast state is owned by the patch
-                          (see watchRoomToast effect above), so no need to
-                          pass onToastChange. */}
-                      {!isVisible && !isLoading && (
-                        <WatchRoomPanel
-                          watchRoom={watchRoom}
-                          content={watchRoomContentProp}
-                          autoJoinCode={urlParams.get("room")}
-                          inline
-                        />
                       )}
                       <button
                         onClick={toggleCinemaMode}
@@ -7524,32 +6334,7 @@ export default function MovieDetails() {
                       </button>
                     </div>
 
-                    <div
-                      className={styles.rightDivTabPanelsSeries}
-                      style={
-                        isRoomLocked
-                          ? {
-                              position: "relative",
-                              pointerEvents: "none",
-                              opacity: 0.55,
-                              filter: "grayscale(0.5)",
-                              userSelect: "none",
-                            }
-                          : undefined
-                      }
-                      aria-disabled={isRoomLocked || undefined}
-                    >
-                      {isRoomLocked && (
-                        <div
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            zIndex: 5,
-                            cursor: "not-allowed",
-                          }}
-                          title="O anfitrião controla a reprodução nesta sala"
-                        />
-                      )}
+                    <div className={styles.rightDivTabPanelsSeries}>
                       <div
                         className={styles.seasonsList}
                         role="tabpanel"

@@ -491,7 +491,27 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
           }
           videoEl.src = source.file;
           videoEl.load();
-          if (source.label) {
+          if (autoPlay) {
+            // The `autoplay` attribute only fires once per element and is not
+            // re-armed after a programmatic src change (and we just paused the
+            // element), so the new source would otherwise stay paused. Start
+            // playback explicitly, mirroring the HLS MANIFEST_PARSED behaviour.
+            videoEl
+              .play()
+              .catch(() =>
+                console.error('User must interact before playing the video.')
+              );
+          }
+          if (useAutoSource) {
+            // Non-manifest sources (e.g. an MP4) have no renditions to detect,
+            // but with useAutoSource they still expose the single "auto" entry
+            // so the quality menu is not left empty.
+            setState(() => ({
+              qualities: ['auto'],
+              currentQuality: 'auto',
+              actualPlayingQuality: 'auto',
+            }));
+          } else if (source.label) {
             setState(() => ({
               actualPlayingQuality: source.label!,
             }));
@@ -617,6 +637,10 @@ const Player = React.forwardRef<HTMLVideoElement, PlayerProps>(
         }
         return;
       }
+      // With useAutoSource there is only the single "auto" source, so there is
+      // nothing to switch to for non-manifest sources (and re-initialising the
+      // player would restart playback from the beginning).
+      if (useAutoSource) return;
       const beforeChangeTime = videoRef.currentTime;
       const qualitySource = sources.find(
         (source) => source.label === state.currentQuality

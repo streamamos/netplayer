@@ -158,14 +158,20 @@ export const VideoStateContextProvider: React.FC<VideoContextProviderProps> = ({
     setState((prev) => ({
       ...prev,
       ...newState,
-      // Qualities/currentQuality are discovered at runtime (HLS manifest levels or
-      // source labels), so the empty defaults must not overwrite them when an
-      // unrelated prop changes (e.g. subtitles). Reset them only when the sources
-      // themselves change so the Player can repopulate them.
-      qualities:
-        sourcesChanged || newState.qualities.length > 0
-          ? newState.qualities
-          : prev.qualities,
+      // Qualities/currentQuality are discovered at runtime (HLS/DASH manifest
+      // levels or the "auto" entry), so the empty defaults must not overwrite
+      // them when an unrelated prop changes (e.g. subtitles). Reset them only
+      // when the sources themselves change so the Player can repopulate them.
+      //
+      // With useAutoSource the Player is the single source of truth for the
+      // quality list, and a non-manifest source (e.g. an MP4) sets it
+      // synchronously in the same commit — the empty default must never wipe it,
+      // otherwise the quality menu is left with no "auto" entry.
+      qualities: props.useAutoSource
+        ? prev.qualities
+        : sourcesChanged || newState.qualities.length > 0
+        ? newState.qualities
+        : prev.qualities,
       currentQuality:
         sourcesChanged || newState.currentQuality
           ? newState.currentQuality

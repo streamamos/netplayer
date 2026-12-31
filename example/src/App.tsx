@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NetPlayer from '../../src'
+import RealWorldDemo from './RealWorldDemo'
 
 // ---------------------------------------------------------------------------
 // Source presets — pick whichever config you want to test against NetPlayer.
@@ -278,9 +279,9 @@ const SourceSwitcher: React.FC<{
 )
 
 // ---------------------------------------------------------------------------
-// App
+// Presets demo — pick a source config to test against NetPlayer.
 // ---------------------------------------------------------------------------
-const App: React.FC = () => {
+const PresetsDemo: React.FC = () => {
   const [mode, setMode] = useState<SourceMode>(() => readModeFromUrl())
   const [autoPlay, setAutoPlay] = useState(true)
   const [subtitles, setSubtitles] = useState<any[]>([])
@@ -387,6 +388,78 @@ const App: React.FC = () => {
           />
         </div>
       </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// App — the default view is the "site mimic" (a faithful port of
+// projectExample.jsx, see RealWorldDemo.tsx); ?demo=presets opens the raw
+// source presets.
+// ---------------------------------------------------------------------------
+type DemoView = 'presets' | 'realworld'
+
+const readViewFromUrl = (): DemoView => {
+  if (typeof window === 'undefined') return 'realworld'
+  return new URLSearchParams(window.location.search).get('demo') === 'presets'
+    ? 'presets'
+    : 'realworld'
+}
+
+const App: React.FC = () => {
+  const [view, setView] = useState<DemoView>(readViewFromUrl)
+
+  const switchView = (next: DemoView) => {
+    setView(next)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (next === 'presets') {
+        url.searchParams.set('demo', 'presets')
+      } else {
+        url.searchParams.delete('demo')
+      }
+      window.history.replaceState({}, '', url.toString())
+    }
+  }
+
+  return (
+    <div>
+      <div
+        style={{
+          position: 'fixed',
+          right: 16,
+          bottom: 16,
+          zIndex: 50,
+          display: 'flex',
+          gap: 8,
+          padding: 6,
+          borderRadius: 999,
+          backgroundColor: 'rgba(20, 20, 22, 0.9)',
+          border: '1px solid #2b2b30',
+          backdropFilter: 'blur(6px)',
+        }}
+      >
+        {(['presets', 'realworld'] as DemoView[]).map((v) => (
+          <button
+            key={v}
+            onClick={() => switchView(v)}
+            style={{
+              padding: '6px 14px',
+              borderRadius: 999,
+              border: 'none',
+              backgroundColor: view === v ? '#6d5efc' : 'transparent',
+              color: view === v ? '#ffffff' : '#c7c7cf',
+              fontSize: 13,
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            {v === 'presets' ? 'Presets' : 'Site mimic'}
+          </button>
+        ))}
+      </div>
+
+      {view === 'realworld' ? <RealWorldDemo /> : <PresetsDemo />}
     </div>
   )
 }
